@@ -11,7 +11,8 @@ and a large number of fixes, most of them in the OPC UA security area.
 ### What's New
 
 - Support for calling OPC UA methods through the new `opcuaMethod` record type.
-  The input and output arguments of a method are accessed through regular records,
+  The input and output arguments of a method
+  are accessed through regular records,
   like the elements of a structure (also supporting structured arguments).
 - open62541: support for the v1.4 and v1.5 release series
   (v1.2 and v1.3 are still supported).
