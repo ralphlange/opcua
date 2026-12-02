@@ -23,5 +23,7 @@ opcuaOptions("$(SESSION)", "debug=$(OPCUA_DEBUG=0)")
 dbLoadRecords("end2endTest/ioc/test.db", "OPCSUB=$(SUBSCRIPT),NS=$(OPCNAMESPACE)")
 # 64-bit array types require EPICS Base >= 3.16.1 (set NO_INT64="#" to skip)
 $(NO_INT64=)dbLoadRecords("end2endTest/ioc/test_int64.db", "OPCSUB=$(SUBSCRIPT),NS=$(OPCNAMESPACE)")
+# Method call tests
+dbLoadRecords("end2endTest/ioc/test_methods.db", "SESS=$(SESSION),NS=$(OPCNAMESPACE)")
 
 iocInit()

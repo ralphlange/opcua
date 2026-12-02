@@ -47,7 +47,20 @@ public:
     virtual void clearOutgoingData() override;
     virtual void requestRecordProcessing(const ProcessReason reason) const override;
 
+    virtual void setArguments(const std::vector<std::string> &names,
+                              const std::vector<UaNodeId> &dataTypes) override
+    {
+        argumentNames = names;
+        argumentTypes = dataTypes;
+        elementMap.clear();
+        mapped = false;
+    }
+
 private:
+    void createArgumentMap();
+    void setIncomingArguments(const UaVariant &value, ProcessReason reason);
+    bool updateOutgoingArguments();
+
     virtual bool isDirty() const override { return true; }
     virtual void markAsDirty() override {}
 
@@ -59,6 +72,8 @@ private:
 
     std::vector<std::weak_ptr<DataElementUaSdk>> elements;
     std::unordered_map<int, std::weak_ptr<DataElementUaSdk>> elementMap;
+    std::vector<std::string> argumentNames;  /**< names of method arguments (if argument list) */
+    std::vector<UaNodeId> argumentTypes;     /**< data types of method arguments (if argument list) */
     int timesrc;
     bool mapped;
 };

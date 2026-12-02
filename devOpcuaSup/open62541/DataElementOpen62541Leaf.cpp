@@ -65,7 +65,7 @@ DataElementOpen62541Leaf::addElementToTree (ItemOpen62541 *item,
         name = elementPath.back();
 
     auto leaf = std::make_shared<DataElementOpen62541Leaf>(name, item, pconnector);
-    item->dataTree.addLeaf(leaf, elementPath, item);
+    item->elementTree(pconnector).addLeaf(leaf, elementPath, item);
     // reference from connector after adding to the tree worked
     pconnector->setDataElement(leaf);
     leaf->pconnector = pconnector;
@@ -116,6 +116,9 @@ DataElementOpen62541Leaf::setIncomingData (const UA_Variant &value, ProcessReaso
     if (pconnector->state() == ConnectionStatus::initialRead && typeKindOf(value) == UA_DATATYPEKIND_ENUM) {
         enumChoices = pitem->session->getEnumChoices(&value.type->typeId);
     }
+    // Reason 'none' only updates the cached value (e.g. method argument templates)
+    if (reason == ProcessReason::none)
+        return;
     if ((pconnector->state() == ConnectionStatus::initialRead
          && (reason == ProcessReason::readComplete || reason == ProcessReason::readFailure))
         || (pconnector->state() == ConnectionStatus::up)) {

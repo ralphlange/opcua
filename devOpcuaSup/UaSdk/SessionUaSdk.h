@@ -46,8 +46,10 @@ using namespace UaClientSdk;
 
 class SubscriptionUaSdk;
 class ItemUaSdk;
+class MethodUaSdk;
 struct WriteRequest;
 struct ReadRequest;
+struct CallRequest;
 
 /**
  * @brief Enum for the requested security mode
@@ -73,6 +75,7 @@ class SessionUaSdk
         , public Session
         , public RequestConsumer<WriteRequest>
         , public RequestConsumer<ReadRequest>
+        , public RequestConsumer<CallRequest>
 {
     UA_DISABLE_COPY(SessionUaSdk);
     friend class SubscriptionUaSdk;
@@ -159,6 +162,13 @@ public:
     void requestWrite(ItemUaSdk &item);
 
     /**
+     * @brief Request a method call.
+     *
+     * @param method  method to call
+     */
+    void requestCall(MethodUaSdk &method);
+
+    /**
      * @brief Create all subscriptions related to this session.
      */
     void createAllSubscriptions();
@@ -231,6 +241,10 @@ public:
      */
     void removeItemUaSdk(ItemUaSdk *item);
 
+    void addMethodUaSdk(MethodUaSdk *method);
+
+    void removeMethodUaSdk(MethodUaSdk *method);
+
     /**
      * @brief Map namespace index (local -> server)
      *
@@ -278,9 +292,15 @@ public:
             const UaStatusCodeArray &results,
             const UaDiagnosticInfos &diagnosticInfos) override;
 
+    virtual void callComplete(
+            OpcUa_UInt32 transactionId,
+            const UaStatus &result,
+            const CallOut &callResponse) override;
+
     // RequestConsumer<> interfaces
     virtual void processRequests(std::vector<std::shared_ptr<WriteRequest>> &batch) override;
     virtual void processRequests(std::vector<std::shared_ptr<ReadRequest>> &batch) override;
+    virtual void processRequests(std::vector<std::shared_ptr<CallRequest>> &batch) override;
 
     /**
      * @brief Setup ClientSecurityInfo object from PKI store locations and cert files
@@ -299,6 +319,8 @@ private:
      * @brief Rebuild nodeIds for all nodes that were registered.
      */
     void rebuildNodeIds();
+
+    void initializeMethods();
 
     /**
      * @brief Rebuild the namespace index map from the server's array.
@@ -336,6 +358,7 @@ private:
     UaString serverURL;                                       /**< server URL */
     std::map<std::string, SubscriptionUaSdk*> subscriptions;  /**< subscriptions on this session */
     std::vector<ItemUaSdk *> items;                           /**< items on this session */
+    std::vector<MethodUaSdk *> methods;                       /**< methods on this session */
     OpcUa_UInt32 registeredItemsNo;                           /**< number of registered items */
     std::map<std::string, OpcUa_UInt16> namespaceMap;         /**< local namespace map (URI->index) */
     std::map<OpcUa_UInt16, OpcUa_UInt16> nsIndexMap;          /**< namespace index map (local->server-side) */
@@ -360,6 +383,7 @@ private:
     unsigned int readNodesMax;                                /**< max number of nodes per read request */
     unsigned int readTimeoutMin;                              /**< timeout after read request batch of 1 node [ms] */
     unsigned int readTimeoutMax;                              /**< timeout after read request batch of NodesMax nodes [ms] */
+    RequestQueueBatcher<CallRequest> caller;                  /**< batcher for method call requests */
 };
 
 } // namespace DevOpcua
