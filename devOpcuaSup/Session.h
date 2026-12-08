@@ -285,6 +285,7 @@ protected:
         , autoConnector(*this, opcua_ConnectTimeout, queue)
         , autoConnect(true)
         , shuttingDown(false)
+        , warnConnectFailure(false)
     {
         char host[HOST_NAME_MAX] = {0};
         int status = gethostname(host, sizeof(host));
@@ -377,6 +378,48 @@ protected:
         autoConnector.stop();
     }
 
+    /**
+     * @brief Initial connection attempt at IOC start.
+     *
+     * Sessions with autoconnect enabled try to connect, warning once if
+     * that first attempt fails (see reportInitialConnectFailure).
+     * For sessions without autoconnect that are not connected,
+     * a note is printed that a manual connect is needed.
+     */
+    void initialConnect()
+    {
+        if (autoConnect) {
+            warnConnectFailure = true;
+            connect(false);
+            warnConnectFailure = false;
+        } else if (!isConnected()) {
+            errlogPrintf("OPC UA session %s: autoconnect disabled - use 'opcuaConnect %s' to connect\n",
+                         name.c_str(), name.c_str());
+        }
+    }
+
+    /**
+     * @brief Warn (once) about a failed initial connection attempt.
+     *
+     * Called by the implementations whenever a connection attempt fails.
+     * Prints a warning only for the initial autoconnect attempt at IOC start
+     * (see initialConnect), as later (automatic) attempts fail silently.
+     *
+     * @param url     server URL
+     * @param reason  short description of the failure (may be nullptr)
+     */
+    void reportInitialConnectFailure(const char *url, const char *reason)
+    {
+        if (!warnConnectFailure.exchange(false))
+            return;
+        errlogPrintf("OPC UA session %s: WARNING - cannot connect to %s%s%s%s - will keep trying\n",
+                     name.c_str(),
+                     url,
+                     reason ? " (" : "",
+                     reason ? reason : "",
+                     reason ? ")" : "");
+    }
+
     /** @brief Replace invalid characters in file name with '_' */
     static std::string
     replaceInvalidFilenameChars(const std::string &name)
@@ -421,6 +464,7 @@ protected:
     AutoConnect autoConnector;             /**< reconnection timer */
     bool autoConnect;                      /**< auto (re)connect flag */
     std::atomic<bool> shuttingDown;        /**< IOC is shutting down: no more (re)connects */
+    std::atomic<bool> warnConnectFailure;  /**< warn if the (initial) connect attempt fails */
     std::string securityIdentityFile;      /**< full path to file with Identity token settings */
     std::string securityUserName;          /**< user name set in Username token */
 
