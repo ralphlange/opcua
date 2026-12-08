@@ -467,7 +467,10 @@ class TestVariable:
         server, _ = test_inst
         assert caget("VarCheckInt16NoBini") == 0
         assert server.read_server_value(f"ns={server.idx};s=Sim.VarCheckInt16NoBini") == 112
-        assert server.read_server_value(f"ns={server.idx};s=Sim.VarCheckInt16WriteBini") == 7
+        # The bini=write value is written by a separate request after connecting
+        # (it may complete after the monitored items are established)
+        assert wait_for_server_value(server, f"ns={server.idx};s=Sim.VarCheckInt16WriteBini", 7,
+                                     timeout=5.0)
 
 class TestNegative:
     def test_bad_var_name(self, test_inst) -> None:
