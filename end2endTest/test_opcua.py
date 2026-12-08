@@ -258,6 +258,53 @@ class TestConnection:
             print(ioc.output)
 
 
+class TestManualConnection:
+    """Sessions with autoconnect=n are connected by opcuaConnect (after iocInit)."""
+
+    @pytest.fixture
+    def manual_ioc(self, monkeypatch, tmp_path) -> Generator[IOC]:
+        ioc = make_test_ioc(monkeypatch, tmp_path)
+        monkeypatch.setenv("OPCUA_AUTOCONNECT", "n")
+        try:
+            yield ioc
+        finally:
+            print("=== IOC output:")
+            print(ioc.output)
+
+    @staticmethod
+    def manual_connect(ioc) -> None:
+        """Wait for iocInit to finish, then connect the session with opcuaConnect."""
+        ioc.wait_for_output(r"OPC UA session OPC1: autoconnect disabled", timeout=20.0)
+        iocsh(ioc, 'opcuaConnect("OPC1")')
+
+    def test_manual_connect(self, manual_ioc) -> None:
+        ioc = manual_ioc
+        with OpcuaTestServer() as server, ioc:
+            self.manual_connect(ioc)
+            assert wait_for_value("LastPVLiveCheck", 42, timeout=20.0), \
+                "manual connect failed: no subscription update for LastPVLiveCheck"
+            assert "OPC UA session OPC1: autoconnect disabled" in ioc.output
+            ioc.exit()
+            assert not ioc.is_running()
+            assert server.exception is None
+
+    def test_no_retry_after_failed_connect(self, manual_ioc) -> None:
+        ioc = manual_ioc
+        with ioc:
+            # No server running: the manual connect fails
+            self.manual_connect(ioc)
+            ioc.wait_for_output(r"OPC UA session OPC1: .*failed", timeout=20.0)
+
+            # The session does not connect when the server becomes available
+            with OpcuaTestServer() as server:
+                assert not wait_for_value("LastPVLiveCheck", 42, timeout=12.0), \
+                    "session with autoconnect=n connected without opcuaConnect"
+                ioc.exit()
+                assert not ioc.is_running()
+                assert server.exception is None
+        assert "OPC UA session OPC1: connected" not in ioc.output
+
+
 class TestVariable:
     def test_variable_pvramp(self, test_inst) -> None:
         # Variable on the OPCUA server increments by 1 each second
