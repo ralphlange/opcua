@@ -140,6 +140,11 @@ def test_inst(monkeypatch, tmp_path) -> Generator[tuple[OpcuaTestServer, IOC]]:
         print("=== IOC output:")
         print(ioc.output)
 
+def iocsh(ioc, command: str) -> None:
+    """Run an iocsh command in the running IOC."""
+    ioc.proc.stdin.write((command + "\n").encode())
+    ioc.proc.stdin.flush()
+
 def wait_for_change(pv_name, previous, timeout=2.0):
     deadline = monotonic() + timeout
     while monotonic() < deadline:
@@ -303,6 +308,50 @@ class TestManualConnection:
                 assert not ioc.is_running()
                 assert server.exception is None
         assert "OPC UA session OPC1: connected" not in ioc.output
+
+
+class TestManualDisconnect:
+    """opcuaDisconnect suspends autoconnect until the next opcuaConnect."""
+
+    def test_disconnect_suspends_reconnect(self, test_inst) -> None:
+        server, ioc = test_inst
+
+        iocsh(ioc, 'opcuaDisconnect("OPC1")')
+        assert wait_for_value("VarCheckBool.SEVR", 3, timeout=20.0)  # INVALID
+        # The session stays disconnected
+        assert not wait_for_value("VarCheckBool.SEVR", 0, timeout=12.0), \
+            "session reconnected after opcuaDisconnect"
+
+        iocsh(ioc, 'opcuaConnect("OPC1")')
+        assert wait_for_value("VarCheckBool.SEVR", 0, timeout=20.0)  # NO_ALARM
+
+        ioc.exit()
+        assert not ioc.is_running()
+        assert server.exception is None
+
+    def test_disconnect_while_retrying(self, monkeypatch, tmp_path) -> None:
+        ioc = make_test_ioc(monkeypatch, tmp_path)
+        try:
+            with ioc:
+                # No server running: autoconnect keeps trying
+                ioc.wait_for_output(r"OPC UA session OPC1: WARNING - cannot connect", timeout=20.0)
+                iocsh(ioc, 'opcuaDisconnect("OPC1")')
+
+                with OpcuaTestServer() as server:
+                    # The session does not connect by itself
+                    assert not wait_for_value("LastPVLiveCheck", 42, timeout=12.0), \
+                        "session connected after opcuaDisconnect"
+
+                    iocsh(ioc, 'opcuaConnect("OPC1")')
+                    assert wait_for_value("LastPVLiveCheck", 42, timeout=20.0), \
+                        "opcuaConnect did not connect the session"
+
+                    ioc.exit()
+                    assert not ioc.is_running()
+                    assert server.exception is None
+        finally:
+            print("=== IOC output:")
+            print(ioc.output)
 
 
 class TestVariable:
