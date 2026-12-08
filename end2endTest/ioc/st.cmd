@@ -18,6 +18,8 @@ opcuaSubscription("$(SUBSCRIPT)", "$(SESSION)", 100)
 opcuaOptions("$(SESSION)", "sec-mode=None")
 # Session debug output (the pytest fixture sets OPCUA_DEBUG=1)
 opcuaOptions("$(SESSION)", "debug=$(OPCUA_DEBUG=0)")
+# Autoconnect (tests of manual connection set OPCUA_AUTOCONNECT=n)
+opcuaOptions("$(SESSION)", "autoconnect=$(OPCUA_AUTOCONNECT=y)")
 
 # Test database
 dbLoadRecords("end2endTest/ioc/test.db", "OPCSUB=$(SUBSCRIPT),NS=$(OPCNAMESPACE)")

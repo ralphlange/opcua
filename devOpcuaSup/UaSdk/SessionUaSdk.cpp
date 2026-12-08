@@ -175,8 +175,9 @@ SessionUaSdk::SessionUaSdk(const std::string &name,
     connectInfo.sProductUri      = "urn:EPICS:IOC";
     connectInfo.sSessionName     = UaString(name.c_str());
 
-    connectInfo.bAutomaticReconnect = autoConnect;
-    connectInfo.bRetryInitialConnect = autoConnect;
+    connectInfo.bAutomaticReconnect = OpcUa_True;
+    // bRetryInitialConnect is set in connect()
+    // (the autoconnect option may change after construction)
     connectInfo.nMaxOperationsPerServiceCall = 0;
 
     connectInfo.typeDictionaryMode = UaClientSdk::UaClient::ReadTypeDictionaries_Reconnect;
@@ -369,6 +370,9 @@ SessionUaSdk::connect(bool manual)
         return -1;
     }
 
+    // Let the SDK retry a failed connect in the background only if autoconnect is enabled
+    connectInfo.bRetryInitialConnect = autoConnect;
+
     UaStatus result = puasession->connect(serverURL,    // URL of the Endpoint
                                           connectInfo,  // General connection settings
                                           securityInfo, // Security settings
@@ -376,7 +380,7 @@ SessionUaSdk::connect(bool manual)
 
     if (result.statusCode() == OpcUa_GoodCompletesAsynchronously) {
         // Initial connect failed, the SDK keeps retrying in the background
-        // (SessionConnectInfo::bRetryInitialConnect is set)
+        // (bRetryInitialConnect is set, i.e. autoconnect is enabled)
         if (manual || debug)
             errlogPrintf("OPC UA session %s: connect service failed, retrying in the background\n",
                          name.c_str());
