@@ -1,3 +1,4 @@
+import contextlib
 import os
 import shutil
 import subprocess
@@ -264,7 +265,11 @@ class TestConnection:
 
 
 class TestManualConnection:
-    """Sessions with autoconnect=n are connected by opcuaConnect (after iocInit)."""
+    """Sessions with autoconnect=n are connected by opcuaConnect (after iocInit).
+
+    Failed connection attempts are not retried, but an established session
+    reconnects after a connection loss.
+    """
 
     @pytest.fixture
     def manual_ioc(self, monkeypatch, tmp_path) -> Generator[IOC]:
@@ -292,6 +297,28 @@ class TestManualConnection:
             ioc.exit()
             assert not ioc.is_running()
             assert server.exception is None
+
+    def test_reconnect_after_server_restart(self, manual_ioc) -> None:
+        ioc = manual_ioc
+        with contextlib.ExitStack() as first_server:
+            first_server.enter_context(OpcuaTestServer())  # started before the IOC
+            with ioc:
+                self.manual_connect(ioc)
+                assert wait_for_value("LastPVLiveCheck", 42, timeout=20.0), \
+                    "manual connect failed: no subscription update for LastPVLiveCheck"
+
+                # Server down for a while
+                first_server.close()
+                assert wait_for_value("VarCheckBool.SEVR", 3, timeout=20.0)  # INVALID
+                sleep(10.0)
+
+                # An established session reconnects (independent of autoconnect)
+                with OpcuaTestServer() as server:
+                    assert wait_for_value("VarCheckBool.SEVR", 0, timeout=30.0), \
+                        "session did not reconnect after the server restart"
+                    ioc.exit()
+                    assert not ioc.is_running()
+                    assert server.exception is None
 
     def test_no_retry_after_failed_connect(self, manual_ioc) -> None:
         ioc = manual_ioc

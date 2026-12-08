@@ -365,7 +365,7 @@ SessionUaSdk::connect(bool manual)
                                     secResult == ConnectResult::cantConnect
                                         ? discoveryStatus.toString().toUtf8()
                                         : connectResultString(secResult));
-        if (autoConnect)
+        if (retryConnect())
             autoConnector.start();
         return -1;
     }
@@ -394,7 +394,7 @@ SessionUaSdk::connect(bool manual)
                          name.c_str(),
                          result.toString().toUtf8());
         reportInitialConnectFailure(serverURL.toUtf8(), result.toString().toUtf8());
-        if (autoConnect)
+        if (retryConnect())
             autoConnector.start();
     }
     // asynchronous: remaining actions are done on the status-change callback

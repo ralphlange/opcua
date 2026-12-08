@@ -113,6 +113,7 @@ public:
     long manualDisconnect()
     {
         autoConnectSuspended = true;
+        reconnectAfterLoss = false;
         return disconnect();
     }
 
@@ -303,6 +304,7 @@ protected:
         , shuttingDown(false)
         , warnConnectFailure(false)
         , autoConnectSuspended(false)
+        , reconnectAfterLoss(false)
     {
         char host[HOST_NAME_MAX] = {0};
         int status = gethostname(host, sizeof(host));
@@ -413,6 +415,17 @@ protected:
     }
 
     /**
+     * @brief Check if a failed connection attempt shall be retried.
+     *
+     * Failed attempts are retried with autoconnect enabled, and
+     * (independent of autoconnect) while reconnecting after the loss
+     * of an established session.
+     *
+     * @return true if the reconnect timer shall be (re)started
+     */
+    bool retryConnect() const { return autoConnect || reconnectAfterLoss; }
+
+    /**
      * @brief Initial connection attempt at IOC start.
      *
      * Sessions with autoconnect enabled try to connect, warning once if
@@ -500,6 +513,7 @@ protected:
     std::atomic<bool> shuttingDown;        /**< IOC is shutting down: no more (re)connects */
     std::atomic<bool> warnConnectFailure;  /**< warn if the (initial) connect attempt fails */
     std::atomic<bool> autoConnectSuspended; /**< manually disconnected: no automatic connects */
+    std::atomic<bool> reconnectAfterLoss;  /**< established session lost: retry until reconnected */
     std::string securityIdentityFile;      /**< full path to file with Identity token settings */
     std::string securityUserName;          /**< user name set in Username token */
 
