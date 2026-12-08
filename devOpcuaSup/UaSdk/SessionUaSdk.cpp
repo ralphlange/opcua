@@ -341,7 +341,7 @@ SessionUaSdk::connect(bool manual)
         return -1;
     }
 
-    if (shuttingDown)
+    if (shuttingDown || !connectAllowed(manual))
         return -1;
 
     if (isConnected()) {

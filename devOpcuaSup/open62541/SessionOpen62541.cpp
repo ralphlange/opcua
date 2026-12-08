@@ -629,7 +629,7 @@ SessionOpen62541::showOption (const std::string &name) const
 long
 SessionOpen62541::connect (bool manual)
 {
-    if (shuttingDown)
+    if (shuttingDown || !connectAllowed(manual))
         return -1;
 
     if (isConnected()) {

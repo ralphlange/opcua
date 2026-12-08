@@ -462,7 +462,8 @@ static const iocshArg *const opcuaConnectArg[1] = {&opcuaConnectArg0};
 
 const char opcuaConnectUsage[]
     = "Attempts to connect sessions to the configured OPC UA server.\n"
-      "For sessions with configured autoconnect option, the autoconnector is started.\n\n"
+      "Resumes automatic connection attempts after opcuaDisconnect\n"
+      "(for sessions with the autoconnect option set).\n\n"
       "session  glob pattern (supports * and ?) for session names\n";
 
 static const iocshFuncDef opcuaConnectFuncDef = {"opcuaConnect",
@@ -502,7 +503,7 @@ static const iocshArg *const opcuaDisconnectArg[1] = {&opcuaDisconnectArg0};
 
 const char opcuaDisconnectUsage[]
     = "Gracefully disconnects sessions from the configured server.\n"
-      "For sessions with configured autoconnect option, the autoconnector is stopped.\n\n"
+      "Suspends automatic connection attempts until the next opcuaConnect.\n\n"
       "session  glob pattern (supports * and ?) for session names\n";
 
 static const iocshFuncDef opcuaDisconnectFuncDef = {"opcuaDisconnect",
@@ -529,7 +530,7 @@ static
             std::set<Session *> sessions = Session::glob(args[0].sval);
             if (sessions.size())
                 for (auto &s : sessions)
-                    s->disconnect();
+                    s->manualDisconnect();
         } catch (std::exception &e) {
             std::cerr << "ERROR : " << e.what() << std::endl;
         }

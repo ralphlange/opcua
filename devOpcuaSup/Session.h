@@ -70,9 +70,11 @@ public:
      * If the connection attempt fails and the autoConnect flag is true,
      * the reconnect timer shall be restarted.
      *
-     * The manual parameter does not affect the OPC UA functional part, but
-     * enables printing the result of the connect service.
+     * The manual parameter enables printing the result of the connect service.
      * (Logging failures because of autoconnect attempts is suppressed.)
+     * A manual connect also resumes automatic connection attempts after
+     * a manual disconnect (see manualDisconnect); until then,
+     * automatic (non-manual) connect calls do nothing.
      *
      * @param manual  set if called as a result of a manual action
      * @return long status (0 = OK)
@@ -99,6 +101,20 @@ public:
      * @return long status (0 = OK)
      */
     virtual long disconnect() = 0;
+
+    /**
+     * @brief Disconnect as a result of a manual action (opcuaDisconnect).
+     *
+     * Suspends automatic connection attempts (autoconnect) until the next
+     * manual connect, then disconnects the session.
+     *
+     * @return long status (0 = OK)
+     */
+    long manualDisconnect()
+    {
+        autoConnectSuspended = true;
+        return disconnect();
+    }
 
     /**
      * @brief Return connection status of the underlying OPC UA Session.
@@ -286,6 +302,7 @@ protected:
         , autoConnect(true)
         , shuttingDown(false)
         , warnConnectFailure(false)
+        , autoConnectSuspended(false)
     {
         char host[HOST_NAME_MAX] = {0};
         int status = gethostname(host, sizeof(host));
@@ -379,6 +396,23 @@ protected:
     }
 
     /**
+     * @brief Check if a connection attempt may proceed.
+     *
+     * To be called at the beginning of connect(): a manual connect resumes
+     * automatic connection attempts after a manual disconnect,
+     * automatic attempts are skipped while they are suspended.
+     *
+     * @param manual  connect() was called as a result of a manual action
+     * @return true if the connection attempt may proceed
+     */
+    bool connectAllowed(bool manual)
+    {
+        if (manual)
+            autoConnectSuspended = false;
+        return manual || !autoConnectSuspended;
+    }
+
+    /**
      * @brief Initial connection attempt at IOC start.
      *
      * Sessions with autoconnect enabled try to connect, warning once if
@@ -465,6 +499,7 @@ protected:
     bool autoConnect;                      /**< auto (re)connect flag */
     std::atomic<bool> shuttingDown;        /**< IOC is shutting down: no more (re)connects */
     std::atomic<bool> warnConnectFailure;  /**< warn if the (initial) connect attempt fails */
+    std::atomic<bool> autoConnectSuspended; /**< manually disconnected: no automatic connects */
     std::string securityIdentityFile;      /**< full path to file with Identity token settings */
     std::string securityUserName;          /**< user name set in Username token */
 
