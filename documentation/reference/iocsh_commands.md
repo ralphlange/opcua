@@ -36,8 +36,30 @@ opcuaDisconnect <pattern>
 * `pattern`:
   Session name glob pattern.
 
-For sessions using the option `autoconnect=y`,
-these commands will also switch the feature accordingly.
+`opcuaDisconnect` also suspends automatic connection attempts
+(see the `autoconnect` option), until the next `opcuaConnect`.
+If the connection attempt of `opcuaConnect` fails,
+sessions using the option `autoconnect=y` keep trying to connect.
+
+(connection-handling)=
+#### Connection handling
+
+* At IOC start (after `iocInit`), all sessions with `autoconnect=y` connect.
+  If that initial attempt fails, a warning is printed (once)
+  and the session keeps trying periodically in the background,
+  without printing further messages.
+  Sessions with `autoconnect=n` are not connected:
+  a note is printed, and they have to be connected with `opcuaConnect`
+  (which may be part of the startup script, after `iocInit`).
+* With `autoconnect=n`, a failed connection attempt is not retried.
+* After the connection to the server has been lost
+  (e.g., when the server is restarted or unreachable for a while),
+  the session keeps trying to reconnect until it succeeds,
+  *independent of* the `autoconnect` option.
+  The records connected to the session are set to `INVALID` alarm severity
+  until the session has reconnected.
+* After `opcuaDisconnect`, the session stays disconnected
+  until it is connected with `opcuaConnect`.
 
 ### Command `opcuaMapNamespace`
 
@@ -153,8 +175,8 @@ session=OPC1 options:
 * - `debug`
   - Verbosity level of debugging [default: `0` = off]
 * - `autoconnect`
-  - Automatically connect/reconnect to server [`y`/`n`; default: `y`]\
-    (a warning is printed if the initial connection at IOC start fails)
+  - Connect at IOC start and retry failed connection attempts [`y`/`n`; default: `y`]\
+    (see {ref}`connection handling <connection-handling>`)
 * - *Batch and Throttle*
   -
 * - `nodes-max`

@@ -39,6 +39,9 @@ and a large number of fixes, most of them in the OPC UA security area.
   to its server (once; the autoconnector keeps trying silently),
   and a note for sessions with `autoconnect=n`,
   which are not connected at IOC start.
+  The connection handling (`autoconnect`, `opcuaConnect`, `opcuaDisconnect`,
+  reconnecting after a connection loss) is now documented
+  in the iocsh command reference.
 - Windows drive letters can be used in iocsh option values without escaping
   (e.g. `sec-id=C:/ioc/credentials`).
 - open62541: building with the XML parser (libxml2) is now controlled
@@ -51,6 +54,15 @@ and a large number of fixes, most of them in the OPC UA security area.
 ### Fixed Bugs
 
 - Crash or hang when exiting the IOC while a session is (re)connecting.
+- `opcuaDisconnect` suspends automatic connection attempts
+  until the next `opcuaConnect`
+  (open62541 reconnected after a few seconds when `autoconnect=y`).
+- UA SDK: a failed manual connect of a session with `autoconnect=n`
+  was retried in the background by the SDK.
+- open62541: with `autoconnect=n`, a session did not reconnect
+  after the server had been unavailable for more than a few seconds.
+  Established sessions now always reconnect after a connection loss
+  (as with UA SDK).
 - OPC UA activity is discarded while the IOC is shutting down
   (avoids flooding the callback queues with connection loss events).
 - open62541: all accesses to the client are serialized
