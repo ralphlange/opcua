@@ -360,6 +360,10 @@ SessionUaSdk::connect(bool manual)
             errlogPrintf("OPC UA session %s: security discovery and setup failed with status %s\n",
                          name.c_str(),
                          connectResultString(secResult));
+        reportInitialConnectFailure(serverURL.toUtf8(),
+                                    secResult == ConnectResult::cantConnect
+                                        ? discoveryStatus.toString().toUtf8()
+                                        : connectResultString(secResult));
         if (autoConnect)
             autoConnector.start();
         return -1;
@@ -370,7 +374,14 @@ SessionUaSdk::connect(bool manual)
                                           securityInfo, // Security settings
                                           this);        // Callback interface
 
-    if (result.isGood()) {
+    if (result.statusCode() == OpcUa_GoodCompletesAsynchronously) {
+        // Initial connect failed, the SDK keeps retrying in the background
+        // (SessionConnectInfo::bRetryInitialConnect is set)
+        if (manual || debug)
+            errlogPrintf("OPC UA session %s: connect service failed, retrying in the background\n",
+                         name.c_str());
+        reportInitialConnectFailure(serverURL.toUtf8(), nullptr);
+    } else if (result.isGood()) {
         if (debug)
             std::cerr << "Session " << name.c_str() << ": connect service succeeded" << std::endl;
     } else {
@@ -378,6 +389,7 @@ SessionUaSdk::connect(bool manual)
             errlogPrintf("OPC UA session %s: connect service failed with status %s\n",
                          name.c_str(),
                          result.toString().toUtf8());
+        reportInitialConnectFailure(serverURL.toUtf8(), result.toString().toUtf8());
         if (autoConnect)
             autoConnector.start();
     }
@@ -913,6 +925,7 @@ SessionUaSdk::setupSecurity ()
                           << std::endl;
 
             status = discovery.getEndpoints(serviceSettings, serverURL, securityInfo, endpointDescriptions);
+            discoveryStatus = status;
             if (status.isBad()) {
                 if (debug)
                     std::cout << "Session " << name.c_str()
@@ -1585,8 +1598,7 @@ SessionUaSdk::initHook (initHookState state)
         errlogPrintf("OPC UA: Autoconnecting sessions\n");
         for (auto &it : sessions) {
             it.second->markConnectionLoss();
-            if (it.second->autoConnect)
-                it.second->connect(false);
+            it.second->initialConnect();
         }
         epicsThreadOnce(&DevOpcua::session_uasdk_atexit_once, &DevOpcua::session_uasdk_atexit_register, nullptr);
         break;

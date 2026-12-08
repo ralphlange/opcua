@@ -355,6 +355,7 @@ private:
     RequestedSecurityMode reqSecurityMode;                    /**< requested security mode */
     UaString reqSecurityPolicyURI;                            /**< requested security policy */
     UaClient::ServerStatus serverConnectionStatus;            /**< connection status for this session */
+    UaStatus discoveryStatus;                                 /**< status of the last endpoint discovery */
     int transactionId;                                        /**< next transaction id */
     /** itemUaSdk vectors of outstanding read or write operations, indexed by transaction id */
     std::map<OpcUa_UInt32, std::unique_ptr<std::vector<ItemUaSdk *>>> outstandingOps;

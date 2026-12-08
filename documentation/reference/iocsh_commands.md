@@ -153,7 +153,8 @@ session=OPC1 options:
 * - `debug`
   - Verbosity level of debugging [default: `0` = off]
 * - `autoconnect`
-  - Automatically connect/reconnect to server [`y`/`n`; default: `y`]
+  - Automatically connect/reconnect to server [`y`/`n`; default: `y`]\
+    (a warning is printed if the initial connection at IOC start fails)
 * - *Batch and Throttle*
   -
 * - `nodes-max`

@@ -766,6 +766,10 @@ SessionOpen62541::connect (bool manual)
             errlogPrintf("OPC UA session %s: security discovery and setup failed with status %s\n",
                          name.c_str(),
                          connectResultString(secResult));
+        reportInitialConnectFailure(serverURL.c_str(),
+                                    secResult == ConnectResult::cantConnect
+                                        ? UA_StatusCode_name(connectStatus)
+                                        : connectResultString(secResult));
         if (autoConnect)
             autoConnector.start();
         return -1;
@@ -818,6 +822,7 @@ SessionOpen62541::connect (bool manual)
             errlogPrintf("OPC UA session %s: connect service failed with status %s\n",
                          name.c_str(),
                          UA_StatusCode_name(connectStatus));
+        reportInitialConnectFailure(serverURL.c_str(), UA_StatusCode_name(connectStatus));
         UA_Client_delete(client);
         client = nullptr;
         if (autoConnect)
@@ -3105,8 +3110,7 @@ SessionOpen62541::initHook (initHookState state)
         errlogPrintf("OPC UA: Autoconnecting sessions\n");
         for (auto &it : sessions) {
             it.second->markConnectionLoss();
-            if (it.second->autoConnect)
-                it.second->connect(false);
+            it.second->initialConnect();
         }
         epicsThreadOnce(&DevOpcua::session_open62541_atexit_once, &DevOpcua::session_open62541_atexit_register, nullptr);
         break;

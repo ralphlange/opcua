@@ -35,6 +35,10 @@ and a large number of fixes, most of them in the OPC UA security area.
   - item lines show the number of structure nodes and leafs
     of structured items
   - open62541: subscription lines show the server-side publishing state
+- A warning is printed at IOC start when a session cannot connect
+  to its server (once; the autoconnector keeps trying silently),
+  and a note for sessions with `autoconnect=n`,
+  which are not connected at IOC start.
 - Windows drive letters can be used in iocsh option values without escaping
   (e.g. `sec-id=C:/ioc/credentials`).
 - open62541: building with the XML parser (libxml2) is now controlled

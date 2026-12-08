@@ -102,8 +102,8 @@ class DiagIOC(IOC):
                 watchdog.join()
 
 
-@pytest.fixture
-def test_inst(monkeypatch, tmp_path) -> Generator[tuple[OpcuaTestServer, IOC]]:
+def make_test_ioc(monkeypatch, tmp_path) -> IOC:
+    """Set up the environment for and create (but do not start) the test IOC."""
     script = Path(__file__).parent / "ioc" / "st.cmd"
     script = script.resolve()
     REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -121,7 +121,12 @@ def test_inst(monkeypatch, tmp_path) -> Generator[tuple[OpcuaTestServer, IOC]]:
     monkeypatch.setenv("OPCUA_DEBUG", os.environ.get("OPCUA_DEBUG", "1"))
 
     fresh_ca_context()
-    ioc = DiagIOC(str(script), executable=str(OPCUA_TEST_IOC))
+    return DiagIOC(str(script), executable=str(OPCUA_TEST_IOC))
+
+
+@pytest.fixture
+def test_inst(monkeypatch, tmp_path) -> Generator[tuple[OpcuaTestServer, IOC]]:
+    ioc = make_test_ioc(monkeypatch, tmp_path)
     try:
         with OpcuaTestServer() as server, ioc:
             ioc.wait_for_output("OPC UA session")
@@ -227,6 +232,30 @@ class TestConnection:
         ioc.exit()
         assert not ioc.is_running()
         assert server.exception is None
+
+    def test_server_unavailable_at_startup(self, monkeypatch, tmp_path) -> None:
+        warning = r"OPC UA session OPC1: WARNING - cannot connect to .* - will keep trying"
+        ioc = make_test_ioc(monkeypatch, tmp_path)
+        try:
+            with ioc:
+                # No server running: a single warning is printed at startup
+                ioc.wait_for_output(warning, timeout=20.0)
+
+                # Let the autoconnector retry a few times (5 s interval)
+                sleep(12.0)
+
+                # The session connects once the server becomes available
+                with OpcuaTestServer() as server:
+                    assert wait_for_value("LastPVLiveCheck", 42, timeout=30.0), \
+                        "IOC did not connect after the server became available"
+                    ioc.exit()
+                    assert not ioc.is_running()
+                    assert server.exception is None
+
+                assert len(re.findall(warning, ioc.output)) == 1
+        finally:
+            print("=== IOC output:")
+            print(ioc.output)
 
 
 class TestVariable:
