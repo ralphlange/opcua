@@ -365,7 +365,7 @@ SessionUaSdk::connect(bool manual)
                                     secResult == ConnectResult::cantConnect
                                         ? discoveryStatus.toString().toUtf8()
                                         : connectResultString(secResult));
-        if (autoConnect)
+        if (retryConnect())
             autoConnector.start();
         return -1;
     }
@@ -394,7 +394,7 @@ SessionUaSdk::connect(bool manual)
                          name.c_str(),
                          result.toString().toUtf8());
         reportInitialConnectFailure(serverURL.toUtf8(), result.toString().toUtf8());
-        if (autoConnect)
+        if (retryConnect())
             autoConnector.start();
     }
     // asynchronous: remaining actions are done on the status-change callback
@@ -1320,8 +1320,16 @@ void SessionUaSdk::connectionStatusChanged (
         // "The server sent a shut-down event and the client API tries a reconnect."
     case UaClient::ServerShutdown:
         if (serverConnectionStatus == UaClient::Connected
-            || serverConnectionStatus == UaClient::ConnectionWarningWatchdogTimeout)
+            || serverConnectionStatus == UaClient::ConnectionWarningWatchdogTimeout) {
             markConnectionLoss();
+            // Reconnect after losing an established session (independent
+            // of autoconnect, which governs failed connection attempts):
+            // the SDK reconnects in the background, but a manual connect
+            // stops that, and its failures must be retried.
+            // Not after a manual disconnect (opcuaDisconnect).
+            if (!autoConnectSuspended)
+                reconnectAfterLoss = true;
+        }
         if (serverStatus == UaClient::ServerShutdown)
             registeredItemsNo = 0;
         if (serverConnectionStatus != UaClient::Disconnected)
@@ -1351,6 +1359,7 @@ void SessionUaSdk::connectionStatusChanged (
         Guard G(connectHandlerLock);
         if (shuttingDown)
             break;
+        reconnectAfterLoss = false;
         if (serverConnectionStatus == UaClient::Disconnected
             || serverConnectionStatus == UaClient::ConnectionErrorApiReconnect
             || serverConnectionStatus == UaClient::NewSessionCreated) {

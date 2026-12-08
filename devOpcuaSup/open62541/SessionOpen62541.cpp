@@ -771,7 +771,7 @@ SessionOpen62541::connect (bool manual)
                                     secResult == ConnectResult::cantConnect
                                         ? UA_StatusCode_name(connectStatus)
                                         : connectResultString(secResult));
-        if (autoConnect)
+        if (retryConnect())
             autoConnector.start();
         return -1;
     }
@@ -826,8 +826,8 @@ SessionOpen62541::connect (bool manual)
         reportInitialConnectFailure(serverURL.c_str(), UA_StatusCode_name(connectStatus));
         UA_Client_delete(client);
         client = nullptr;
-        if (autoConnect)
-           autoConnector.start();
+        if (retryConnect())
+            autoConnector.start();
         return -1;
     }
     // asynchronous: Remaining actions are done in connectionStatusChanged()
@@ -2946,8 +2946,14 @@ SessionOpen62541::connectionStatusChanged (
                 // Deactivated by user or server shut down
                 markConnectionLoss();
                 registeredItemsNo = 0;
-                // The server has shut down
-                if (autoConnect)
+                // Reconnect after losing an established session (independent
+                // of autoconnect, which governs failed connection attempts).
+                // (sessionState is still the state before this change.)
+                // Never after a manual disconnect (opcuaDisconnect): that
+                // closes the session before the channel, but don't rely on it.
+                if (sessionState == UA_SESSIONSTATE_ACTIVATED && !autoConnectSuspended)
+                    reconnectAfterLoss = true;
+                if (retryConnect())
                     autoConnector.start();
                 break;
             case UA_SECURECHANNELSTATE_OPEN: {
@@ -3212,6 +3218,7 @@ SessionOpen62541::initializeSession ()
     if (!client || shuttingDown) return;
     UA_ClientConfig *config = UA_Client_getConfig(client);
     config->connectivityCheckInterval = 1000; // 1 sec
+    reconnectAfterLoss = false;
 
     std::string token;
     auto type = config->userIdentityToken.content.decoded.type;
