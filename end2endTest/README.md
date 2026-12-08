@@ -55,6 +55,14 @@ and an unrelated CA (with revocation lists, also revoking the server or client c
 For the CA-signed certificates, both the IOC and the server only trust the root CA.
 The IOC startup script is generated for each test.
 
+For the multiple-server tests (`test_multi_server.py`), two servers (A and B) listen on
+ports 4841 and 4842; the IOC has one session and subscription per server and loads
+the records of `ioc/test_multi.db` for each of them (prefixes `A:` and `B:`).
+The tests shut servers down and start new server instances on the same port
+(fresh address space with initial values, no sessions or subscriptions).
+Each server instance publishes its name (e.g. `e2e server A#2` for the second instance of server A)
+in the node `Sim.ServerName`, so that the tests can check which server instance the IOC is connected to.
+
 ## Tests
 
 The tests cover:
@@ -79,6 +87,15 @@ The tests cover:
   * User authentication with user name/password and with an X.509 user certificate
     (also with a password-protected private key),
     rejection of wrong credentials and of anonymous access
+* Multiple servers (`test_multi_server.py`):
+  * Independent sessions: reads, writes, monitored items and periodic reads go to their own server
+  * Shutdown of one server: its records go INVALID (writes fail), the other session is not affected
+  * Restart of one server, all servers, repeated alternating restarts, and a quick restart
+    (before the IOC noticed the shutdown): the IOC connects to the new server instance,
+    reads the initial values again (`bini=read`), writes `bini=write` values
+    (also values set while the server was down) and gets subscription updates
+  * A server that is down when the IOC starts is connected once it comes up
+  * The IOC exits cleanly while one or all servers are down
 
 The security tests are skipped if the module was built without crypto support
 (`OPEN62541_USE_CRYPTO`/`UASDK_USE_CRYPTO` not set to `YES`).

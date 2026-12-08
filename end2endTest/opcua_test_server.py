@@ -83,6 +83,7 @@ class OpcuaTestServer(Server):
         security: ServerSecurity | None = None,
     ) -> None:
         self.security = security
+        self.server_name = server_name
         self.fixed_time = datetime(2020, 1, 1, 12, 0, 0, tzinfo=UTC)
 
         self.loop = None
@@ -407,6 +408,14 @@ class OpcuaTestServer(Server):
                 "Sim.TestVarEUInformation",
                 sim,
                 ua.Variant(eu, ua.VariantType.ExtensionObject),
+                False,
+                False,
+            ),
+            # Identifies the server instance (for tests with multiple servers)
+            (
+                "Sim.ServerName",
+                sim,
+                ua.Variant(self.server_name, ua.VariantType.String),
                 False,
                 False,
             ),
