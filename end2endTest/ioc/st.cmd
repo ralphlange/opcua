@@ -6,7 +6,8 @@ opcuaTestIoc_registerRecordDeviceDriver(pdbbase)
 
 # Test server
 epicsEnvSet("OPCSERVER", "127.0.0.1")
-epicsEnvSet("OPCPORT", "4840")
+# (tests going through a proxy set OPCUA_TEST_PORT)
+epicsEnvSet("OPCPORT", "$(OPCUA_TEST_PORT=4840)")
 epicsEnvSet("OPCNAMESPACE", "2")
 
 # OPC UA configuration

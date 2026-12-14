@@ -652,6 +652,12 @@ SessionOpen62541::connect (bool manual)
     // for setup by the worker thread (see initializeSession()).
     Guard G(clientlock);
 
+    // A disconnect (e.g. opcuaDisconnect) needs clientlock, i.e. it waits for
+    // a running connection attempt to finish. Check again (holding the lock)
+    // for a disconnect in between: that suspended automatic connects.
+    if (shuttingDown || (!manual && autoConnectSuspended))
+        return -1;
+
     setupClientSecurityInfo(securityInfo, &name, debug);
 
     if (!client) {
@@ -3215,7 +3221,9 @@ SessionOpen62541::initializeSession ()
 {
     // Setting up the session may take a while - atExit() must wait for it to finish
     Guard G(connectHandlerLock);
-    if (!client || shuttingDown) return;
+    // (Not when manually disconnected while an automatic attempt was running:
+    // the waiting disconnect closes the session.)
+    if (!client || shuttingDown || autoConnectSuspended) return;
     UA_ClientConfig *config = UA_Client_getConfig(client);
     config->connectivityCheckInterval = 1000; // 1 sec
     reconnectAfterLoss = false;

@@ -1,6 +1,7 @@
 import contextlib
 import os
 import shutil
+import socket
 import subprocess
 import sys
 import threading
@@ -398,9 +399,146 @@ class TestManualConnection:
                     assert not ioc.is_running()
                     assert server.exception is None
 
+    def test_disconnect_during_reconnect_attempt(self, manual_ioc, monkeypatch) -> None:
+        """opcuaDisconnect while reconnecting (after a loss) is in progress."""
+        proxy_port, server_port = 4843, 4844
+        ioc = manual_ioc
+        monkeypatch.setenv("OPCUA_TEST_PORT", str(proxy_port))
+        proxy = HoldingProxy(proxy_port, server_port)
+        proxy.release()
+        try:
+            with OpcuaTestServer(endpoint=f"opc.tcp://0.0.0.0:{server_port}") as server, ioc:
+                self.manual_connect(ioc)
+                assert wait_for_value("LastPVLiveCheck", 42, timeout=20.0), \
+                    "manual connect failed: no subscription update for LastPVLiveCheck"
+
+                # Connection loss; the failing opcuaConnect leaves the
+                # reconnecting to the module's reconnect timer (UA SDK, too)
+                proxy.close()
+                assert wait_for_value("VarCheckBool.SEVR", 3, timeout=20.0)  # INVALID
+                self.connect_failing(ioc)
+
+                # The next reconnect attempt hangs in the proxy
+                proxy = HoldingProxy(proxy_port, server_port)
+                assert proxy.accepted.wait(timeout=20.0), "no reconnect attempt"
+                iocsh(ioc, 'opcuaDisconnect("OPC1")')
+                sleep(1.0)
+                proxy.release()
+
+                # The attempt that was in progress does not connect the session
+                assert not wait_for_value("VarCheckBool.SEVR", 0, timeout=12.0), \
+                    "session connected after opcuaDisconnect"
+
+                iocsh(ioc, 'opcuaConnect("OPC1")')
+                assert wait_for_value("VarCheckBool.SEVR", 0, timeout=20.0), \
+                    "opcuaConnect did not connect the session"
+
+                ioc.exit()
+                assert not ioc.is_running()
+                assert server.exception is None
+        finally:
+            proxy.close()
+
+
+class HoldingProxy:
+    """TCP proxy that holds new connections until released.
+
+    Forwards connections from its own port to the server port.
+    Each new connection is held (no data forwarded) until release() is called,
+    which makes a connection attempt of the IOC hang for a while.
+    """
+
+    def __init__(self, port: int, server_port: int) -> None:  # noqa: D107
+        self.port = port
+        self.server_port = server_port
+        self.accepted = threading.Event()
+        self.released = threading.Event()
+        self.listener = socket.create_server(("127.0.0.1", port))
+        self.sockets: list[socket.socket] = [self.listener]
+        threading.Thread(target=self._accept, daemon=True).start()
+
+    def release(self) -> None:
+        self.released.set()
+
+    def close(self) -> None:
+        self.released.set()
+        # (On Linux, closing does not wake up the thread blocked in accept())
+        with contextlib.suppress(OSError):
+            self.listener.shutdown(socket.SHUT_RDWR)
+        for s in self.sockets:
+            with contextlib.suppress(OSError):
+                s.close()
+
+    def _accept(self) -> None:
+        while True:
+            try:
+                client, _ = self.listener.accept()
+            except OSError:
+                return
+            self.sockets.append(client)
+            self.accepted.set()
+            threading.Thread(target=self._forward, args=(client,), daemon=True).start()
+
+    def _forward(self, client: socket.socket) -> None:
+        self.released.wait()
+        try:
+            server = socket.create_connection(("127.0.0.1", self.server_port))
+        except OSError:
+            client.close()
+            return
+        self.sockets.append(server)
+        threading.Thread(target=self._pump, args=(server, client), daemon=True).start()
+        self._pump(client, server)
+
+    @staticmethod
+    def _pump(source: socket.socket, sink: socket.socket) -> None:
+        try:
+            while data := source.recv(65536):
+                sink.sendall(data)
+        except OSError:
+            pass
+        for s in (source, sink):
+            with contextlib.suppress(OSError):
+                s.shutdown(socket.SHUT_RDWR)
+
 
 class TestManualDisconnect:
     """opcuaDisconnect suspends autoconnect until the next opcuaConnect."""
+
+    def test_disconnect_during_connect_attempt(self, monkeypatch, tmp_path) -> None:
+        """opcuaDisconnect while an automatic connection attempt is in progress."""
+        proxy_port, server_port = 4843, 4844
+        ioc = make_test_ioc(monkeypatch, tmp_path)
+        monkeypatch.setenv("OPCUA_TEST_PORT", str(proxy_port))
+        proxy = None
+        try:
+            with OpcuaTestServer(endpoint=f"opc.tcp://0.0.0.0:{server_port}") as server, ioc:
+                # Nothing on the proxy port yet: autoconnect keeps trying
+                ioc.wait_for_output(r"OPC UA session OPC1: WARNING - cannot connect", timeout=20.0)
+
+                # The next automatic attempt hangs in the proxy
+                proxy = HoldingProxy(proxy_port, server_port)
+                assert proxy.accepted.wait(timeout=20.0), "no automatic connection attempt"
+                iocsh(ioc, 'opcuaDisconnect("OPC1")')
+                sleep(1.0)
+                proxy.release()
+
+                # The attempt that was in progress does not connect the session
+                assert not wait_for_value("VarCheckBool.SEVR", 0, timeout=12.0), \
+                    "session connected after opcuaDisconnect"
+
+                iocsh(ioc, 'opcuaConnect("OPC1")')
+                assert wait_for_value("VarCheckBool.SEVR", 0, timeout=20.0), \
+                    "opcuaConnect did not connect the session"
+
+                ioc.exit()
+                assert not ioc.is_running()
+                assert server.exception is None
+        finally:
+            if proxy is not None:
+                proxy.close()
+            print("=== IOC output:")
+            print(ioc.output)
 
     def test_disconnect_suspends_reconnect(self, test_inst) -> None:
         server, ioc = test_inst

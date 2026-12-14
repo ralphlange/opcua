@@ -91,8 +91,9 @@ public:
      * The disconnect shall complete and the status change to disconnected even
      * if the underlying service fails and a bad status is returned.
      *
-     * The call shall block until all outstanding service calls and active
-     * client-side callbacks have been completed.
+     * The call shall block until a connection attempt in progress
+     * (see connect) has finished, and until all outstanding service calls
+     * and active client-side callbacks have been completed.
      * Those are not allowed to block, else client deadlocks will appear.
      *
      * Connection status changes shall be reported through a callback
@@ -107,6 +108,10 @@ public:
      *
      * Suspends automatic connection attempts (autoconnect) until the next
      * manual connect, then disconnects the session.
+     * An automatic connection attempt in progress is waited for
+     * (and its session disconnected).
+     * Implementations of connect() must check the suspension
+     * while holding the lock that serializes them with disconnect().
      *
      * @return long status (0 = OK)
      */

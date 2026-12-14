@@ -341,6 +341,12 @@ SessionUaSdk::connect(bool manual)
         return -1;
     }
 
+    // A disconnect (e.g. opcuaDisconnect) waits for a running connection
+    // attempt to finish (the SDK reports the resulting status before its
+    // connect returns), and a connection attempt started after it
+    // sees the suspension of automatic connects
+    Guard C(connectLock);
+
     if (shuttingDown || !connectAllowed(manual))
         return -1;
 
@@ -404,6 +410,7 @@ SessionUaSdk::connect(bool manual)
 long
 SessionUaSdk::disconnect()
 {
+    Guard C(connectLock); // wait for a running connection attempt
     if (serverConnectionStatus != UaClient::Disconnected) {
         ServiceSettings serviceSettings;
 
@@ -1357,7 +1364,9 @@ void SessionUaSdk::connectionStatusChanged (
     case UaClient::Connected: {
         // Setting up the session may take a while - atExit() must wait for it to finish
         Guard G(connectHandlerLock);
-        if (shuttingDown)
+        // Manually disconnected while this (automatic) attempt was running:
+        // don't set up the session, the waiting disconnect closes it
+        if (shuttingDown || autoConnectSuspended)
             break;
         reconnectAfterLoss = false;
         if (serverConnectionStatus == UaClient::Disconnected
